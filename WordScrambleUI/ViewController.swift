@@ -14,13 +14,20 @@ class ViewController: UITableViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        navigationItem.leftBarButtonItem = UIBarButtonItem(
+            title: "New Game",
+            style: .plain,
+            target: self,
+            action: #selector(startGame)
+        )
         navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .add, target: self, action: #selector(promptForAnswer))
 
         // Do any additional setup after loading the view.
-        if let startWordsURL = Bundle.main.url(forResource: "start", withExtension: "txt") {
-            if let startWords = try? String(contentsOf: startWordsURL, encoding: .utf8) {
-                allWords = startWords.components(separatedBy: "\n")
-            }
+        if let startWordsURL = Bundle.main.url(forResource: "start", withExtension: "txt"),
+           let startWords = try? String(contentsOf: startWordsURL, encoding: .utf8) {
+            allWords = startWords
+                .components(separatedBy: "\n")
+                .filter { !$0.isEmpty }
         }
 
         if allWords.isEmpty {
@@ -30,7 +37,7 @@ class ViewController: UITableViewController {
         startGame()
     }
     
-    func startGame() {
+    @objc func startGame() {
         title = allWords.randomElement()
         usedWords.removeAll(keepingCapacity: true)
         tableView.reloadData()
@@ -56,38 +63,61 @@ class ViewController: UITableViewController {
         }
 
         ac.addAction(submitAction)
+        ac.addAction(UIAlertAction(title: "Cancel", style: .cancel))
         present(ac, animated: true)
     }
     
     func submit(_ answer: String) {
-        let lowerAnswer = answer.lowercased()
+        let lowerAnswer = answer.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
 
-        let errorTitle: String
-        let errorMessage: String
+        guard let currentTitle = title?.lowercased() else { return }
 
-        if isPossible(word: lowerAnswer) {
-            if isOriginal(word: lowerAnswer) {
-                if isReal(word: lowerAnswer) {
-                    usedWords.insert(answer, at: 0)
-
-                    let indexPath = IndexPath(row: 0, section: 0)
-                    tableView.insertRows(at: [indexPath], with: .automatic)
-
-                    return
-                } else {
-                    errorTitle = "Word not recognised"
-                    errorMessage = "You can't just make them up, you know!"
-                }
-            } else {
-                errorTitle = "Word used already"
-                errorMessage = "Be more original!"
-            }
-        } else {
-            guard let title = title?.lowercased() else { return }
-            errorTitle = "Word not possible"
-            errorMessage = "You can't spell that word from \(title)"
+        guard lowerAnswer.utf16.count >= 3 else {
+            showErrorMessage(
+                title: "Word too short",
+                message: "Words must be at least three letters long."
+            )
+            return
         }
 
+        guard lowerAnswer != currentTitle else {
+            showErrorMessage(
+                title: "Same as start word",
+                message: "You can't just use the starting word!"
+            )
+            return
+        }
+
+        guard isPossible(word: lowerAnswer) else {
+            showErrorMessage(
+                title: "Word not possible",
+                message: "You can't spell that word from \(currentTitle)."
+            )
+            return
+        }
+
+        guard isOriginal(word: lowerAnswer) else {
+            showErrorMessage(
+                title: "Word used already",
+                message: "Be more original!"
+            )
+            return
+        }
+
+        guard isReal(word: lowerAnswer) else {
+            showErrorMessage(
+                title: "Word not recognised",
+                message: "You can't just make them up, you know!"
+            )
+            return
+        }
+
+        usedWords.insert(lowerAnswer, at: 0)
+        let indexPath = IndexPath(row: 0, section: 0)
+        tableView.insertRows(at: [indexPath], with: .automatic)
+    }
+
+    func showErrorMessage(title errorTitle: String, message errorMessage: String) {
         let ac = UIAlertController(title: errorTitle, message: errorMessage, preferredStyle: .alert)
         ac.addAction(UIAlertAction(title: "OK", style: .default))
         present(ac, animated: true)
